@@ -12,6 +12,7 @@ template=template[:template.index('<footer')]+'''<footer id="contact">
 <dialog id="modal" aria-labelledby="modalTitle">
 <button type="button" class="close" aria-label="Close dialog">×</button><div id="inside"></div>
 </dialog>
+<script src="menu.js"></script>
 <script src="app.js"></script>
 </body></html>'''
 orn='<div class="orn"><svg><use href="#lotus"/></svg></div>'
@@ -30,7 +31,7 @@ home+='''<section class="section wrap look">'''+orn+'''<h2>Style <em>inspiration
 def intro(title,sub):
  return '<section class="intro">'+orn+'<h1>'+title+'</h1><p>'+sub+'</p></section>'
 content={'home':home,
-'services':intro('Salon <em>services</em>', 'Explore the menu and choose one or more services for your visit.')+'''<section class="wrap section catalogue"><div id="filters" class="filters"></div><div id="catalogue"></div><div id="basket" hidden><span id="count" aria-live="polite"></span><button id="reset">Clear</button><button class="btn" id="continue">Book selected</button></div></section>''',
+'services':intro('Salon <em>services</em>', 'Choose one or more services to see an estimate before booking.')+'''<section class="wrap section catalogue"><div class="menutools"><input type="search" id="findService" aria-label="Search services" placeholder="Search services, e.g. eyebrows"><select id="filters" aria-label="Filter by category"></select></div><div id="matches" role="status"></div><div hidden id="noResults">No matching services. <button class="textlink" id="clearSearch">Show all services</button></div><div id="catalogue"></div><div id="basket" hidden><span id="count" aria-live="polite"></span><button id="reset">Clear</button><button class="btn" id="continue">Book selected</button></div></section>''',
 'gallery':intro('The <em>gallery</em>', 'Sample looks for inspiration. Open a photo to explore the details or save it to your favourites.')+'''<section class="wrap section gallery"><div id="filters" class="filters"></div><div id="photos" class="photos"></div><p id="empty" hidden>Select the heart on a photo to save it here on this device.</p></section>''',
 'about':'''<section class="wrap bio"><div class="frame"><img src="studio.webp" alt="Blush application during a makeup session"></div><div class="copy"><span class="kicker">About Bella Beauty</span><h1>Beauty in <em>Srirangam.</em></h1>
 <p>At Bella Beauty Salon in Ranga Nagar, we work with you on the details that make a look your own. That might mean keeping your natural waves, choosing a lip colour to match your saree or finding a comfortable way to wear jasmine in your hair.</p>
@@ -39,7 +40,7 @@ content={'home':home,
 <details><summary>How do I confirm a booking?</summary><p>Choose your services, preferred date and time. Review your enquiry and send it through WhatsApp. The salon will reply to confirm availability.</p></details>
 <details><summary>What should I share for bridal makeup?</summary><p>Include your ceremony time, venue and when you need to be ready. Share your outfit colours and reference photos in the WhatsApp chat.</p></details>
 <details><summary>Do memberships cover bridal services?</summary><p>Yes. Silver, Gold and Platinum plans cover every service for 12 months, including bridal makeup. <a class="textlink" href="/#memberships">Compare plans</a></p></details>
-<details><summary>How do I check prices?</summary><p>Choose the services you’re interested in and request a quote in the booking notes. You can also call <a href="tel:+918056317112">+91 80563 17112</a>.</p></details></div></section>''',
+<details><summary>How do I check prices?</summary><p>See the <a href="/services/" class="textlink">service menu</a> for listed prices. For a custom quote, include your requirements in the booking notes. You can also call <a href="tel:+918056317112">+91 80563 17112</a>.</p></details></div></section>''',
 'contact':intro('Visit <em>Bella Beauty</em>', 'Call us to discuss a service, or send a preferred date and time on WhatsApp.')+'''<section class="wrap contactgrid">
 <div class="details"><h2>Find <em>the salon</em></h2>
 <dl><dt>Address</dt><dd>VM4Q+8VR, Ranga Nagar, Srirangam,<br>Tiruchirappalli, Tamil Nadu 620006</dd>

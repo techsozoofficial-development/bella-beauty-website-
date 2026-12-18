@@ -12,9 +12,13 @@ function validThrough(d){
 }
 const active=c=>c.plan!=='None'&&today>=c.start&&today<=validThrough(c.start);
 const member=c=>active(c)?c.plan+' · '+plans[c.plan]+'%':c.plan==='None'?'No plan':c.plan+(today<c.start?' · Upcoming':' · Expired');
-const menu=['Bridal Makeup','Engagement Makeup','HD Makeup','Party Makeup','Hair Styling','Haircut','Hair Treatment','Facial','Clean-up','Threading','Waxing','Bleach','Manicure','Pedicure','Nail Art','Mehendi','Saree Draping'];
+function menuOptions(selected){
+ return '<option value="" disabled '+(!selected?'selected':'')+'>Choose service</option>'+salonMenu.groups.map(({title,items})=>
+  '<optgroup label="'+h(title)+'">'+items.map(({name,rate})=>'<option value="'+h(name)+'" '+(selected===name?'selected':'')+'>'+h(name)+' · '+rate+'</option>').join('')+'</optgroup>'
+ ).join('');
+}
 const people=['Ananya','Meera','Kavya','Nila'].map((name,i)=>({name:name+' (demo)',phone:'000000000'+i,wa:'000000000'+i,plan:['Gold','None','Silver','Platinum'][i],start:offset(today,-32)}));
-const visits=[{id:0,service:'Hair Styling',day:today,time:'10:30',status:'Confirmed'},{id:2,service:'Facial',day:today,time:'14:30',status:'Requested'},{id:1,service:'Haircut',day:offset(today,1),time:'11:00',status:'Confirmed'}];
+const visits=[{id:0,service:'Hair Styling',day:today,time:'10:30',status:'Confirmed'},{id:2,service:'Normal Facial',day:today,time:'14:30',status:'Requested'},{id:1,service:'Haircut',day:offset(today,1),time:'11:00',status:'Confirmed'}];
 const bills=[];
 const cash=n=>Math.round((n+Number.EPSILON)*100)/100;
 function calculate(items,rate,offer,method){
@@ -27,7 +31,7 @@ function makeBill(id,items,offer,method,day,payment){
  const c=people[id],rate=active(c)?plans[c.plan]:0;
  return {number:'BB-'+String(bills.length+1).padStart(4,'0'),id,items,offer,method,day,payment,customer:{...c},rate,...calculate(items,rate,offer,method)};
 }
-[[0,'Haircut',600,-12],[3,'Facial',1800,-4],[0,'Manicure',750,0],[1,'Hair Styling',1200,0]].forEach(([id,name,price,d])=>bills.push(makeBill(id,[{name,price,qty:1}],0,'Sequential',offset(today,d),'UPI')));
+[[0,'Normal Pedicure',-12],[3,'Insta Brightening Facial',-4],[0,'Normal Manicure',0],[1,'Hair Styling',0]].forEach(([id,name,d])=>bills.push(makeBill(id,[{name,price:salonMenu.byName.get(name).price,qty:1}],0,'Sequential',offset(today,d),'UPI')));
 const page=$('#page'),popup=$('#popup'),area=$('#formarea');
 let view='Overview',profileId=null;
 const primary=(txt,action)=>'<button class="btn" '+action+'>'+txt+'</button>';
@@ -99,7 +103,7 @@ function customer(id,after){
  });
 }
 function appointment(id){
- dialog('Add appointment','<form><label>Customer<select name="id">'+customerOptions(id)+'</select></label><button type="button" class="link" id="add">New customer</button><label>Service<select name="service">'+opts(menu)+'</select></label><div class="row"><label>Date<input type="date" name="day" min="'+today+'" value="'+today+'" required></label><label>Time (IST)<input type="time" min="09:00" max="20:59" name="time" required></label></div><p role="alert" id="err"></p>'+primary('Save appointment','')+'</form>',fd=>{
+ dialog('Add appointment','<form><label>Customer<select name="id">'+customerOptions(id)+'</select></label><button type="button" class="link" id="add">New customer</button><label>Service<select name="service" required>'+menuOptions()+'</select></label><div class="row"><label>Date<input type="date" name="day" min="'+today+'" value="'+today+'" required></label><label>Time (IST)<input type="time" min="09:00" max="20:59" name="time" required></label></div><p role="alert" id="err"></p>'+primary('Save appointment','')+'</form>',fd=>{
   const v=Object.fromEntries(fd);v.id=+v.id;v.status='Confirmed';
   if(Date.parse(v.day+'T'+v.time+':00+05:30')<=Date.now())return $('#err').textContent='Choose a future date and time.';
   if(visits.some(a=>a.day===v.day&&a.time===v.time&&a.id===v.id&&a.status!=='Cancelled'))return $('#err').textContent='This customer already has a visit at that time.';
@@ -116,19 +120,32 @@ function bill(id,visit){
  if(appt)id=appt.id;
  view='New bill';
  all('.tabs button').forEach(b=>b.classList.toggle('chosen',b.dataset.go==='Bills'));
- page.innerHTML=heading('New bill','<button class="link" data-go="Bills">Cancel</button>')+'<form id="billing"><div>'+card('Customer','<select aria-label="Customer" id="client" '+(appt?'disabled':'')+'>'+customerOptions(id)+'</select>'+(appt?'':'<button class="link" type="button" id="create">Add new customer</button>')+'<p id="member"></p>')+card('Services','<div id="lines"></div><button type="button" id="additem" class="link">Add service</button><p class="muted">Enter the agreed service rates in rupees.</p>')+'</div>'+card('Bill summary','<label>Special offer (%)<input id="offer" type="number" step=".01" min="0" max="100" required value="0"></label><label>Discount method<select id="method"><option value="Sequential">Offer after membership</option><option value="Additive">Both on subtotal</option></select></label><label>Payment method<select id="payment">'+opts(['Cash','UPI','Card'])+'</select></label><div id="totals" aria-live="polite"></div><p class="muted">Demo calculation. No tax added. Discounts are capped at the subtotal.</p>'+primary('Save demo bill',''))+'</form>';
+ page.innerHTML=heading('New bill','<button class="link" data-go="Bills">Cancel</button>')+'<form id="billing"><div>'+card('Customer','<select aria-label="Customer" id="client" '+(appt?'disabled':'')+'>'+customerOptions(id)+'</select>'+(appt?'':'<button class="link" type="button" id="create">Add new customer</button>')+'<p id="member"></p>')+card('Services','<div id="lines"></div><button type="button" id="additem" class="link">Add service</button><p class="muted">Listed rates fill automatically. For a range or a quote, enter the agreed rate before saving.</p>')+'</div>'+card('Bill summary','<label>Special offer (%)<input id="offer" type="number" step=".01" min="0" max="100" required value="0"></label><label>Discount method<select id="method"><option value="Sequential">Offer after membership</option><option value="Additive">Both on subtotal</option></select></label><label>Payment method<select id="payment">'+opts(['Cash','UPI','Card'])+'</select></label><div id="totals" aria-live="polite"></div><p class="muted">Demo calculation. No tax added. Discounts are capped at the subtotal.</p>'+primary('Save demo bill',''))+'</form>';
  window.scrollTo(0,0);
  const items=()=>all('.billrow').map(row=>({name:row.querySelector('select').value,price:+row.querySelector('.price').value,qty:+row.querySelector('.qty').value}));
  const preview=()=>makeBill(+$('#client').value,items(),+$('#offer').value,$('#method').value,today,$('#payment').value);
  const refresh=()=>{
   const b=preview();
   $('#member').textContent=member(b.customer)+' · WhatsApp '+b.customer.wa;
-  $('#totals').innerHTML=totals(b);
+  const complete=all('.billrow').every(row=>[...row.querySelectorAll('select,input')].every(input=>input.validity.valid));
+  $('#totals').innerHTML=complete?totals(b):'<p class="muted">Choose a service and enter any missing rates to see the total.</p>';
   all('.remove').forEach(btn=>btn.disabled=items().length===1);
  };
  function addItem(s){
-  $('#lines').insertAdjacentHTML('beforeend','<div class="billrow"><label>Service<select>'+opts(menu,s)+'</select></label><label>Qty<input class="qty" type="number" min="1" max="99" step="1" value="1" required></label><label>Rate (₹)<input class="price" type="number" step=".01" min="0" max="999999" placeholder="Rate" required></label><button class="remove" type="button" aria-label="Remove service">×</button></div>');
-  refresh();
+  $('#lines').insertAdjacentHTML('beforeend','<div class="billrow"><label>Service<select required>'+menuOptions(s)+'</select></label><label>Qty<input class="qty" type="number" min="1" max="99" step="1" value="1" required></label><label>Rate (₹)<input class="price" type="number" step=".01" min="0" max="999999" placeholder="Rate" required></label><button class="remove" type="button" aria-label="Remove service">×</button><span class="rateHint"></span></div>');
+  const row=$('#lines').lastElementChild;
+  const select=row.querySelector('select'),price=row.querySelector('.price');
+  function setRate(){
+   const item=salonMenu.byName.get(select.value);
+   price.min=item?.high?item.price:0;
+   price.max=item?.high||999999;
+   price.value=item&&!item.high&&item.price!=null?item.price:'';
+   price.placeholder=item?.high?'Agreed rate':'Rate';
+   row.querySelector('.rateHint').textContent=item?[item.rate,item.note].filter(Boolean).join(' · '):'';
+   refresh();
+  }
+  select.onchange=setRate;
+  setRate();
  }
  addItem(appt?.service);
  $('#lines').onclick=e=>{if(e.target.matches('.remove')){e.target.closest('.billrow').remove();refresh()}};

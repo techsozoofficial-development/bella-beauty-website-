@@ -101,3 +101,8 @@ td[data-label=""] button{padding:7px 14px;background:#f4e6f8;text-decoration:non
 td:empty{display:none}
 }
 @media(max-width:355px){.tabs{display:grid;grid-template-columns:1fr 1fr}.tabs button{padding:6px}}
+.rateHint{grid-column:1/-1;font-size:.91rem;color:#6d4379}
+.rateHint:empty{display:none}
+.billrow label,.billrow select{min-width:0;max-width:100%}
+.billrow select{text-overflow:ellipsis}
+@media (min-width:681px) and (max-width:1380px){.billrow{grid-template-columns:100px 1fr 32px}.billrow label:first-child{grid-column:1/-1}.billrow label{margin-top:0}}

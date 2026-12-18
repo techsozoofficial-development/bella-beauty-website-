@@ -24,7 +24,7 @@
 <button id="menu" aria-label="Toggle menu" aria-expanded="false" aria-controls="nav"><svg class="icon"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
 </div>
 <span class="progress"></span></header>
-<main><section class="intro"><div class="orn"><svg><use href="#lotus"/></svg></div><h1>Salon <em>services</em></h1><p>Explore the menu and choose one or more services for your visit.</p></section><section class="wrap section catalogue"><div id="filters" class="filters"></div><div id="catalogue"></div><div id="basket" hidden><span id="count" aria-live="polite"></span><button id="reset">Clear</button><button class="btn" id="continue">Book selected</button></div></section></main>
+<main><section class="intro"><div class="orn"><svg><use href="#lotus"/></svg></div><h1>Salon <em>services</em></h1><p>Choose one or more services to see an estimate before booking.</p></section><section class="wrap section catalogue"><div class="menutools"><input type="search" id="findService" aria-label="Search services" placeholder="Search services, e.g. eyebrows"><select id="filters" aria-label="Filter by category"></select></div><div id="matches" role="status"></div><div hidden id="noResults">No matching services. <button class="textlink" id="clearSearch">Show all services</button></div><div id="catalogue"></div><div id="basket" hidden><span id="count" aria-live="polite"></span><button id="reset">Clear</button><button class="btn" id="continue">Book selected</button></div></section></main>
 <footer id="contact">
 <div class="wrap foot"><div><h2>Bella Beauty Salon</h2><p>Ranga Nagar, Srirangam, Trichy</p></div>
 <div><a href="tel:+918056317112">+91 80563 17112</a><a href="https://www.instagram.com/sudha_bella_beauty/" target="_blank" rel="noopener">@sudha_bella_beauty</a></div><button class="btn" data-book>Book Appointment</button></div>
@@ -33,5 +33,6 @@
 <dialog id="modal" aria-labelledby="modalTitle">
 <button type="button" class="close" aria-label="Close dialog">×</button><div id="inside"></div>
 </dialog>
+<script src="/menu.js"></script>
 <script src="/app.js"></script>
 </body></html>

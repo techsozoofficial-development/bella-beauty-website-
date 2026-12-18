@@ -1,14 +1,6 @@
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)];
 const modal=$('#modal'), inside=$('#inside'), nav=$('#nav'), menu=$('#menu');
 const escapeHTML=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const groups=[
- ['Makeup','bride','Bridal Makeup','HD Makeup','Engagement Makeup','Party Makeup'],
- ['Hair','hair','Hair Styling','Haircut','Hair Treatment'],
- ['Skin','skin','Facial','Clean-up','Threading','Waxing','Bleach'],
- ['Nails','nails','Manicure','Pedicure','Nail Art'],
- ['Bridal details','mehendi','Mehendi','Saree Draping']
-];
-
 const plans=['Silver membership','Gold membership','Platinum membership'];
 const featured=[
  ['Bridal Makeup','bride','Plan your ceremony look with makeup, a hairstyle and saree draping. Share outfit colours and the time you need to be ready.'],
@@ -20,13 +12,12 @@ const photos=[
  ['party','Rose-toned evening look','Makeup','Party Makeup'],
  ['hair','Soft waves with flowers','Hair','Hair Styling'],
  ['mehendi','Mehendi and jasmine','Bridal','Mehendi'],
- ['skin','A facial treatment','Skin','Facial'],
+ ['skin','A facial treatment','Skin','Normal Facial'],
  ['bride','Lilac silk and temple gold','Bridal','Bridal Makeup'],
  ['nails','Blush nails with gold tips','Nails','Nail Art'],
  ['drape','Silk saree pleats','Bridal','Saree Draping'],
  ['studio','Soft bridal blush','Makeup','HD Makeup']
 ];
-const serviceImage=s=>({'Party Makeup':'party','Saree Draping':'drape','HD Makeup':'studio','Engagement Makeup':'mehendi'}[s]||groups.find(g=>g.includes(s))[1]);
 const photo=(file,alt)=>'<img loading="lazy" src="/'+file+'.webp" alt="'+alt+'">';
 function menuState(open){
  menu.setAttribute('aria-expanded',open);
@@ -44,7 +35,7 @@ modal.onclick=e=>{if(e.target===modal)modal.close()};
 $('.close').onclick=()=>modal.close();
 function serviceDetail(i){
  const [title,file,desc]=featured[i];
- display('<img class="large" src="/'+file+'.webp" alt=""><div class="panel"><h2 id="modalTitle">'+title+'</h2><p>'+desc+'</p><button class="btn" data-book="'+groups[i][2]+'">Choose services</button></div>');
+ display('<img class="large" src="/'+file+'.webp" alt=""><div class="panel"><h2 id="modalTitle">'+title+'</h2><p>'+desc+'</p><button class="btn" data-book="'+['Bridal Makeup','Hair Styling','Normal Facial','Normal Manicure'][i]+'">Choose services</button></div>');
 }
 if($('#cards'))$('#cards').innerHTML=featured.map(([name,file],i)=>'<button class="card" data-service="'+i+'"><span class="photo">'+photo(file,'')+'</span><span class="name">'+name+'</span></button>').join('');
 let active='All';
@@ -53,17 +44,35 @@ function filters(list){
  $('#filters').innerHTML=['All',...list].map(name=>'<button data-filter="'+name+'" aria-pressed="'+(active===name)+'">'+name+'</button>').join('');
 }
 function catalogue(){
- filters(groups.map(g=>g[0]));
- $('#catalogue').innerHTML=groups.filter(g=>active==='All'||g[0]===active).map(([title,file,...names])=>
- '<section class="category"><div class="thumb">'+photo(file,'')+'</div><div><h3>'+title+'</h3><div class="choices">'+names.map(s=>'<button data-choice="'+s+'" aria-pressed="'+chosen.has(s)+'">'+s+'</button>').join('')+'</div></div></section>').join('');
+ const q=salonMenu.normalize($('#findService').value);
+ const filter=$('#filters').value;
+ let count=0;
+ $('#catalogue').innerHTML=salonMenu.groups.map(({title,image,items})=>{
+  if(filter&&filter!==title)return '';
+  const rows=items.filter(item=>item.keywords.includes(q));
+  if(!rows.length)return '';
+  count+=rows.length;
+  const symbol=image?photo(image,''):'<svg aria-hidden="true"><use href="#lotus"/></svg>';
+  return '<section class="category"><div class="grouphead"><span class="medallion">'+symbol+'</span><h2>'+escapeHTML(title)+'</h2></div><div class="pricegrid">'+rows.map(({label,name,rate,note})=>
+   '<button class="serviceRow" data-choice="'+escapeHTML(name)+'" aria-pressed="'+chosen.has(name)+'"><span>'+escapeHTML(label)+(note?'<small>'+note+'</small>':'')+'</span><span class="cost">'+rate+'</span><span class="plus" aria-hidden="true"></span></button>').join('')+'</div></section>';
+ }).join('');
+ $('#matches').textContent=count?count+' service'+(count===1?'':'s')+' · Select to add to your visit':'';
+ $('#noResults').hidden=!!count;
  updateBasket();
 }
 function updateBasket(){
+ if(!$('#basket'))return;
  $('#basket').hidden=!chosen.size;
- $('#count').textContent=chosen.size+' selected';
+ $('#count').innerHTML=chosen.size+' selected<strong>'+salonMenu.estimate(chosen)+'</strong>';
  all('[data-choice]').forEach(b=>b.setAttribute('aria-pressed',chosen.has(b.dataset.choice)));
 }
 if($('#catalogue')){
+ const filter=$('#filters'), search=$('#findService');
+ filter.innerHTML='<option value="">All categories</option>'+salonMenu.groups.map(g=>'<option>'+escapeHTML(g.title)+'</option>').join('');
+ function redraw(){catalogue();reveal()}
+ search.oninput=redraw;
+ filter.onchange=redraw;
+ $('#clearSearch').onclick=()=>{filter.value=search.value='';redraw();search.focus()};
  catalogue();
  $('#reset').onclick=()=>{chosen.clear();updateBasket()};
  $('#continue').onclick=()=>book([...chosen]);
@@ -99,13 +108,41 @@ document.addEventListener('keydown',e=>{
 });
 function today(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata'}).format(new Date())}
 function book(selected=[],values={}){
- const check=s=>'<label class="option"><input name="item" type="checkbox" value="'+s+'" '+(selected.includes(s)?'checked':'')+'>'+s+'</label>';
- display('<form class="panel" id="enquiry"><h2 id="modalTitle">Plan your visit</h2><p>Choose your services. We’ll confirm availability on WhatsApp.</p><details class="pick" '+(selected.length?'':'open')+'><summary id="picked">Choose services</summary>'+groups.map(([title,file,...names])=>'<strong>'+title+'</strong><div class="options">'+names.map(check).join('')+'</div>').join('')+'<strong>Memberships</strong><div class="options">'+plans.map(check).join('')+'</div></details><div class="pair"><label>Name<input autocomplete="name" name="guest" maxlength="60" required placeholder="Your name"></label><label>Mobile (+91)<input type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number" name="phone" required placeholder="10 digits"></label><label>Preferred date<input type="date" name="day" min="'+today()+'" required></label><label>Time (IST, 9 AM – 9 PM)<input name="time" type="time" min="09:00" max="20:59" required></label></div><label>Special request (optional)<textarea maxlength="400" name="note" rows="2" placeholder="Occasion, style or pricing questions"></textarea></label><p id="error" role="alert"></p><button class="btn">Preview enquiry</button></form>','booking');
+ const check=({name,label,rate,note})=>'<label class="pickRow"><input name="item" type="checkbox" value="'+escapeHTML(name)+'" '+(selected.includes(name)?'checked':'')+'><span>'+escapeHTML(label)+(note?'<small>'+note+'</small>':'')+'</span><span class="cost">'+rate+'</span></label>';
+ const pickGroups=[...salonMenu.groups,{title:'Membership enquiries',items:plans.map(name=>({name,label:name,rate:''}))}];
+ const list=pickGroups.map(({title,items})=>'<details class="pickGroup" '+(items.some(i=>selected.includes(i.name))?'open':'')+'><summary>'+escapeHTML(title)+'</summary>'+items.map(check).join('')+'</details>').join('');
+ const selector='<details class="pick" '+(selected.length?'':'open')+'><summary id="picked">Choose services</summary><input aria-label="Search the booking menu" type="search" id="quickFind" placeholder="Find a service"><div class="pickScroll">'+list+'<p id="noItems" hidden>No matching services</p></div><button type="button" class="textlink" id="finishSelection">Done choosing</button></details><p id="estimate" aria-live="polite"></p>';
+ display('<form class="panel" id="enquiry"><h2 id="modalTitle">Plan your visit</h2><p>Choose your services. We’ll confirm availability on WhatsApp.</p>'+selector+'<div class="pair"><label>Name<input autocomplete="name" name="guest" maxlength="60" required placeholder="Your name"></label><label>Mobile (+91)<input type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number" name="phone" required placeholder="10 digits"></label><label>Preferred date<input type="date" name="day" min="'+today()+'" required></label><label>Time (IST, 9 AM – 9 PM)<input name="time" type="time" min="09:00" max="20:59" required></label></div><label>Special request (optional)<textarea maxlength="400" name="note" rows="2" placeholder="Occasion, style or pricing questions"></textarea></label><p id="error" role="alert"></p><button class="btn">Preview enquiry</button></form>','booking');
  const f=$('#enquiry');
+ $('#finishSelection').onclick=()=>{$('.pick').open=false;$('#picked').focus()};
+ $('#quickFind').oninput=e=>{
+  const q=salonMenu.normalize(e.target.value);
+  let count=0;
+  all('.pickGroup').forEach(group=>{
+   let found=0;
+   group.querySelectorAll('.pickRow').forEach(row=>{
+    const name=row.querySelector('input').value;
+    row.hidden=!(salonMenu.byName.get(name)?.keywords??salonMenu.normalize(name)).includes(q);
+    if(!row.hidden)found++;
+   });
+   group.hidden=!found;
+   group.open=!!q&&!!found||!q&&!!group.querySelector(':checked');
+   count+=found;
+  });
+  $('#noItems').hidden=!!count;
+ };
+ $('#quickFind').onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
  for(const key of ['guest','phone','day','time','note'])f.elements[key].value=values[key]||'';
  const refresh=()=>{
   const items=new FormData(f).getAll('item');
   $('#picked').textContent=items.length?items.join(', '):'Choose services';
+  const total=salonMenu.estimate(items);
+  $('#estimate').textContent=total?'Service estimate · '+total:'';
+  if($('#catalogue')){
+   chosen.clear();
+   items.filter(s=>salonMenu.byName.has(s)).forEach(s=>chosen.add(s));
+   updateBasket();
+  }
   $('#error').textContent='';
   const must=items.some(s=>!plans.includes(s))||!items.length;
   for(const key of ['day','time']){f.elements[key].required=must;f.elements[key].parentNode.hidden=!must;f.elements[key].disabled=!must}
@@ -120,7 +157,7 @@ function book(selected=[],values={}){
   const schedule=f.elements.day.required;
   if(schedule&&(v.time<'09:00'||v.time>='21:00'))return err('Choose a preferred time between 9 AM and 9 PM IST.');
   if(schedule&&Date.parse(v.day+'T'+v.time+':00+05:30')<=Date.now())return err('Choose a future date and time between 9 AM and 9 PM IST.');
-  const msg=['Hello Bella Beauty Salon,','I’m '+v.guest.trim()+' (+91 '+v.phone+').','I’m interested in '+items.join(', ')+'.',schedule?'Preferred visit: '+new Date(v.day+'T12:00').toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'})+' at '+v.time+' IST.':'',v.note.trim(),schedule?'Please confirm availability and pricing.':'Please share the membership details.'].filter(Boolean).join('\n');
+  const msg=['Hello Bella Beauty Salon,','I’m '+v.guest.trim()+' (+91 '+v.phone+').','I’m interested in:',...items.map(s=>'• '+s+(salonMenu.byName.has(s)?' — '+salonMenu.byName.get(s).rate:'')),schedule?'Service estimate: '+salonMenu.estimate(items):'',schedule?'Preferred visit: '+new Date(v.day+'T12:00').toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'})+' at '+v.time+' IST.':'',v.note.trim(),schedule?'Please confirm availability and pricing.':'Please share the membership details.'].filter(Boolean).join('\n');
   display('<div class="panel"><h2 id="modalTitle">Your enquiry</h2><p class="message">'+escapeHTML(msg)+'</p><p>Send this draft in WhatsApp. Your slot is confirmed only after the salon replies.</p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/918056317112?text='+encodeURIComponent(msg)+'">Open WhatsApp</a><button class="btn ghost" id="edit">Edit enquiry</button></div>');
   $('#edit').onclick=()=>book(items,v);
  };
@@ -142,7 +179,7 @@ document.addEventListener('click',e=>{
  }
  if('filter'in d){
   active=d.filter;
-  if($('#photos'))gallery();else catalogue();
+  gallery();
   $('[data-filter="'+active+'"]').focus({preventScroll:true});
   reveal();
  }

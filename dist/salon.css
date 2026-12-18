@@ -137,3 +137,62 @@ dialog[open],.panel,.pick[open] .options,details[open] p,#basket{animation:rise 
 .btn:active,.heart:active{transform:scale(.97)}
 }
 @media(prefers-reduced-motion:reduce){.portrait img{translate:none!important}.spotlight .frame img{transform:none}}
+/* Menu and appointment picker */
+[data-page=services] .intro{padding-block:36px}
+[data-page=services] .intro h1{font-size:clamp(3.4rem,5vw,5.4rem)}
+.catalogue{padding-top:26px;max-width:1120px}
+.menutools{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;max-width:780px;margin:auto}
+.menutools input,.menutools select,#quickFind{border-radius:30px;padding-left:20px;min-width:0}
+#matches{margin:14px auto 25px;font-size:.94rem;color:#705b76}
+#noResults{margin:40px auto}
+.catalogue .category{display:block;padding:27px 0 38px}
+.grouphead{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+.category .grouphead h2{font-size:clamp(2rem,3vw,2.8rem);margin:0}
+.medallion,.plus{display:grid;place-items:center;border-radius:50%;flex-shrink:0}
+.medallion{width:60px;height:60px;overflow:hidden;background:linear-gradient(145deg,#f2e1f8,#fff4f3);color:#9655a0}
+.medallion img{height:100%;width:100%;object-fit:cover;object-position:65% 48%}
+.medallion svg{width:35px;height:31px}
+.pricegrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 22px}
+.serviceRow,.pick .pickRow{display:flex;margin:0;align-items:center;gap:13px;text-align:left;cursor:pointer}
+.serviceRow{border:1px solid #e9deea;border-radius:14px;min-height:62px;padding:12px 15px;background:white}
+.serviceRow:hover,.serviceRow:focus-visible{border-color:#ad7bbd}
+.serviceRow[aria-pressed=true],.pickRow:has(input:checked){background:#f6eafa;border-color:#9136a6}
+.serviceRow small,.pickRow small{display:block;color:#705b76;font-size:.83rem}
+.cost{margin-left:auto;text-align:right;flex-shrink:0;font-size:.94rem;color:var(--purple);font-variant-numeric:tabular-nums}
+.plus{width:28px;height:28px;background:#f7edfa;font-size:1.16rem;color:var(--purple)}
+.plus:before{content:'+'}
+[aria-pressed=true] .plus{color:#fff;background:var(--purple)}
+[aria-pressed=true] .plus:before{content:'✓';font-size:.91rem}
+#count{font-size:.84rem;text-align:left;line-height:1.34}
+#count strong{display:block;font-size:1rem}
+#basket{box-shadow:0 12px 38px #2307304d;gap:24px;max-width:540px}
+.pick .pickRow{font-size:.96rem;padding:11px 8px;border-radius:9px}
+.pick .pickRow input{flex-shrink:0}
+.pickScroll{max-height:min(35dvh,355px);overflow:auto;overscroll-behavior:contain;padding-right:5px}
+.pickGroup summary{color:#42164c}
+.pickGroup[open] summary{font-weight:bold}
+#finishSelection{padding:10px 0 14px}
+#estimate{font-size:.94rem;color:var(--purple);margin-top:9px}
+#quickFind{padding-block:8px;margin:0 0 6px}
+@media(max-width:820px){
+ .pricegrid{grid-template-columns:1fr;gap:8px}
+ .menutools{grid-template-columns:1fr;gap:10px}
+ .menutools input,.menutools select{padding-block:10px}
+ .category .grouphead h2{font-size:2rem}
+ .catalogue .category{padding:21px 0 24px}
+ .medallion{width:46px;height:46px}
+ .grouphead{margin-bottom:14px;gap:12px}
+ .serviceRow{min-height:55px;font-size:.96rem;padding:10px;gap:8px}
+ .serviceRow .cost,.pickRow .cost{font-size:.87rem;max-width:43%}
+ .pick .pickRow{padding:10px 2px;font-size:.92rem;gap:8px}
+ .pick{padding-inline:10px}
+ #basket{gap:12px;padding:10px 14px;border-radius:24px}
+ #count strong{font-size:.88rem}
+ #continue{padding:10px 12px}
+ #basket #count{min-width:0}
+}
+@media(max-width:390px){
+ #basket{gap:8px}
+ #continue{padding:8px;font-size:.82rem}
+ .serviceRow .cost,.pickRow .cost{max-width:36%}
+}
