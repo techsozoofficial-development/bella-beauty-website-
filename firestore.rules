@@ -1,0 +1,411 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Bella Beauty Salon (Spark Plan)
+// ===============================================================
+//
+// Collection: staff/{uid}
+// Document ID: Firebase Auth UID
+// Fields:
+//   - email: string (required, valid email, 3..254 chars) - staff login email
+//   - name: string (optional, 1..120 chars) - display name
+//   - role: string (required, 'owner' | 'staff') - RBAC role
+//   - active: bool (required) - enables/disables desk access
+//   - createdAt: timestamp (optional, immutable once set) - creation time
+// Notes: First owner document is seeded manually once via Firebase Console.
+//
+// Collection: customers/{customerId}
+// Document ID: Non-negative integer index string (e.g. "0", "1", ...)
+// Fields:
+//   - name: string (required, 1..120 chars)
+//   - phone: string (required, 1..25 chars)
+//   - wa: string (required, 1..25 chars) - WhatsApp number
+//   - plan: string (required, 'None' | 'Silver' | 'Gold' | 'Platinum')
+//   - start: string (required, YYYY-MM-DD, 10 chars) - format-only check
+//   - reviewSent: bool (optional)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: appointments/{appointmentId}
+// Document ID: Non-negative integer index string (e.g. "0", "1", ...)
+// Fields:
+//   - id: int (required, >= 0) - customer index reference
+//   - service: string (required, 1..120 chars)
+//   - day: string (required, YYYY-MM-DD, 10 chars) - format-only check
+//   - time: string (required, 1..12 chars)
+//   - status: string (required, 'Requested' | 'Confirmed' | 'Completed' | 'Cancelled')
+//   - billed: int (optional, >= 0) - linked bill index
+//   - updatedAt: timestamp (optional)
+//
+// Collection: bills/{billId}
+// Document ID: Invoice number (e.g. "BB-0001")
+// Fields:
+//   - number: string (required, immutable, 1..24 chars)
+//   - id: int (required, >= 0) - customer index reference
+//   - items: list (required, 1..50 items; spot-checked item map shape)
+//   - offer: number (required, 0..100)
+//   - method: string (required, 'Sequential' | 'Additive')
+//   - day: string (required, YYYY-MM-DD, 10 chars) - format-only check
+//   - payment: string (required, 'Cash' | 'UPI' | 'Card')
+//   - customer: map (required, embedded Customer snapshot)
+//   - rate: number (required, 0..100) - membership discount rate
+//   - subtotal: number (required, >= 0)
+//   - discount: number (required, >= 0)
+//   - special: number (required, >= 0)
+//   - total: number (required, >= 0, <= subtotal; discount + special <= subtotal)
+//   - createdAt: timestamp (optional, immutable once set)
+//
+// Collection: bookingEnquiries/{enquiryId}
+// Document ID: Auto-generated ID
+// Fields:
+//   - name: string (required, 1..120 chars)
+//   - phone: string (required, 7..20 chars)
+//   - services: list (required, 1..30 items; spot-checked string elements)
+//   - date: string (optional, 0..20 chars)
+//   - time: string (optional, 0..20 chars)
+//   - notes: string (optional, 0..600 chars)
+//   - createdAt: timestamp (required, must equal request.time on create, immutable on update)
+//
+// Collection: memberships/{membershipId}
+// Document ID: Sequential plan-prefixed ID matching ^BB-(SIL|GOL|PLA)-[0-9]{4,}$ (11..20 chars)
+// Fields:
+//   - membershipId: string (required, immutable, matches doc ID & plan prefix, ^BB-(SIL|GOL|PLA)-[0-9]{4,}$, 11..20 chars)
+//   - customerId: int (required, immutable, >= 0) - customer index reference
+//   - customerName: string (required, 1..120 chars)
+//   - membershipPlan: string (required, immutable, 'Silver' | 'Gold' | 'Platinum')
+//   - membershipPrice: int (required, immutable, Silver=1999 | Gold=3999 | Platinum=5999)
+//   - discountPercentage: int (required, immutable, Silver=10 | Gold=15 | Platinum=20)
+//   - joiningDate: string (required, YYYY-MM-DD, 10 chars) - format-only check
+//   - expiryDate: string (required, YYYY-MM-DD, 10 chars, > joiningDate) - format-only check
+//   - createdAt: string (required, immutable, 1..40 chars) - ISO timestamp string
+//   - updatedAt: string (required, 1..40 chars) - ISO timestamp string
+//   - cardGeneratedAt: string | null (optional, 1..40 chars when string) - ISO timestamp string
+//   - templateVersion: string (required, 1..20 chars)
+//
+// Collection: membershipCounters/{plan}
+// Document ID: 'Silver' | 'Gold' | 'Platinum'
+// Fields:
+//   - plan: string (required, immutable, matches doc ID)
+//   - lastSequence: int (required, >= 1; strictly +1 on update)
+//   - updatedAt: timestamp (optional)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -----------------------------------------------------------
+    // Auth & Role Helpers
+    // Note: Firestore caches repeated exists()/get() lookups for the
+    // same path within a single rule evaluation (1 billed read max).
+    // -----------------------------------------------------------
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function staffDoc() {
+      return get(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+
+    function isStaff() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && staffDoc().data.active == true
+        && staffDoc().data.role in ['owner', 'staff'];
+    }
+
+    function isOwner() {
+      return isStaff() && staffDoc().data.role == 'owner';
+    }
+
+    // -----------------------------------------------------------
+    // Generic Validation Helpers
+    // -----------------------------------------------------------
+
+    function isValidString(value, minLen, maxLen) {
+      return value is string
+        && value.size() >= minLen
+        && value.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] is timestamp;
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 254
+        && email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    // Validates YYYY-MM-DD format only (does not validate calendar logic).
+    function isValidDayString(value) {
+      return value is string
+        && value.size() == 10
+        && value.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isImmutableIfPresent(field) {
+      return !(field in resource.data)
+        || (field in request.resource.data
+            && request.resource.data[field] == resource.data[field]);
+    }
+
+    function isValidPlan(plan) {
+      return plan in ['None', 'Silver', 'Gold', 'Platinum'];
+    }
+
+    // -----------------------------------------------------------
+    // Domain Validators (invoked on BOTH create and update)
+    // -----------------------------------------------------------
+
+    function isValidStaff(data) {
+      return data.keys().hasAll(['email', 'role', 'active'])
+        && data.keys().hasOnly(['email', 'name', 'role', 'active', 'createdAt'])
+        && isValidEmail(data.email)
+        && isOptionalString(data, 'name', 1, 120)
+        && data.role in ['owner', 'staff']
+        && data.active is bool
+        && isOptionalTimestamp(data, 'createdAt');
+    }
+
+    function isValidCustomerSnapshot(c) {
+      return c is map
+        && c.keys().hasAll(['name', 'phone', 'wa', 'plan', 'start'])
+        && c.keys().hasOnly(['name', 'phone', 'wa', 'plan', 'start', 'reviewSent'])
+        && isValidString(c.name, 1, 120)
+        && isValidString(c.phone, 1, 25)
+        && isValidString(c.wa, 1, 25)
+        && isValidPlan(c.plan)
+        && isValidDayString(c.start)
+        && (!('reviewSent' in c) || c.reviewSent is bool);
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['name', 'phone', 'wa', 'plan', 'start'])
+        && data.keys().hasOnly(['name', 'phone', 'wa', 'plan', 'start', 'reviewSent', 'updatedAt'])
+        && isValidString(data.name, 1, 120)
+        && isValidString(data.phone, 1, 25)
+        && isValidString(data.wa, 1, 25)
+        && isValidPlan(data.plan)
+        && isValidDayString(data.start)
+        && (!('reviewSent' in data) || data.reviewSent is bool)
+        && isOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll(['id', 'service', 'day', 'time', 'status'])
+        && data.keys().hasOnly(['id', 'service', 'day', 'time', 'status', 'billed', 'updatedAt'])
+        && data.id is int && data.id >= 0
+        && isValidString(data.service, 1, 120)
+        && isValidDayString(data.day)
+        && isValidString(data.time, 1, 12)
+        && data.status in ['Requested', 'Confirmed', 'Completed', 'Cancelled']
+        && (!('billed' in data) || (data.billed is int && data.billed >= 0))
+        && isOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidBillItem(item) {
+      return item is map
+        && item.keys().hasAll(['name', 'price', 'qty'])
+        && item.keys().hasOnly(['name', 'price', 'qty'])
+        && isValidString(item.name, 1, 120)
+        && item.price is number && item.price >= 0
+        && item.qty is int && item.qty >= 1 && item.qty <= 100;
+    }
+
+    function isValidBill(data) {
+      return data.keys().hasAll([
+          'number', 'id', 'items', 'offer', 'method', 'day',
+          'payment', 'customer', 'rate', 'subtotal', 'discount',
+          'special', 'total'
+        ])
+        && data.keys().hasOnly([
+          'number', 'id', 'items', 'offer', 'method', 'day',
+          'payment', 'customer', 'rate', 'subtotal', 'discount',
+          'special', 'total', 'createdAt'
+        ])
+        && isValidString(data.number, 1, 24)
+        && data.id is int && data.id >= 0
+        && data.items is list
+        && data.items.size() >= 1 && data.items.size() <= 50
+        && isValidBillItem(data.items[0])
+        && data.offer is number && data.offer >= 0 && data.offer <= 100
+        && data.method in ['Sequential', 'Additive']
+        && isValidDayString(data.day)
+        && data.payment in ['Cash', 'UPI', 'Card']
+        && isValidCustomerSnapshot(data.customer)
+        && data.rate is number && data.rate >= 0 && data.rate <= 100
+        && data.subtotal is number && data.subtotal >= 0
+        && data.discount is number && data.discount >= 0
+        && data.special is number && data.special >= 0
+        && data.total is number && data.total >= 0
+        && data.total <= data.subtotal
+        && (data.discount + data.special) <= data.subtotal
+        && isOptionalTimestamp(data, 'createdAt');
+    }
+
+    function isValidBookingEnquiryFields(data) {
+      return data.keys().hasAll(['name', 'phone', 'services', 'createdAt'])
+        && data.keys().hasOnly(['name', 'phone', 'services', 'date', 'time', 'notes', 'createdAt'])
+        && isValidString(data.name, 1, 120)
+        && isValidString(data.phone, 7, 20)
+        && data.services is list
+        && data.services.size() >= 1 && data.services.size() <= 30
+        && isValidString(data.services[0], 1, 120)
+        && isOptionalString(data, 'date', 0, 20)
+        && isOptionalString(data, 'time', 0, 20)
+        && isOptionalString(data, 'notes', 0, 600)
+        && data.createdAt is timestamp;
+    }
+
+    function isPaidMembershipPlan(plan) {
+      return plan in ['Silver', 'Gold', 'Platinum'];
+    }
+
+    function isValidMembershipPlanConfig(data) {
+      return (data.membershipPlan == 'Silver'
+          && data.membershipPrice == 1999
+          && data.discountPercentage == 10
+          && data.membershipId.matches('^BB-SIL-[0-9]{4,}$'))
+        || (data.membershipPlan == 'Gold'
+          && data.membershipPrice == 3999
+          && data.discountPercentage == 15
+          && data.membershipId.matches('^BB-GOL-[0-9]{4,}$'))
+        || (data.membershipPlan == 'Platinum'
+          && data.membershipPrice == 5999
+          && data.discountPercentage == 20
+          && data.membershipId.matches('^BB-PLA-[0-9]{4,}$'));
+    }
+
+    function isValidMembership(data, membershipId) {
+      return data.keys().hasAll([
+          'membershipId', 'customerId', 'customerName', 'membershipPlan',
+          'membershipPrice', 'discountPercentage', 'joiningDate', 'expiryDate',
+          'createdAt', 'updatedAt', 'templateVersion'
+        ])
+        && data.keys().hasOnly([
+          'membershipId', 'customerId', 'customerName', 'membershipPlan',
+          'membershipPrice', 'discountPercentage', 'joiningDate', 'expiryDate',
+          'createdAt', 'updatedAt', 'cardGeneratedAt', 'templateVersion'
+        ])
+        && isValidString(data.membershipId, 11, 20)
+        && data.membershipId.matches('^BB-(SIL|GOL|PLA)-[0-9]{4,}$')
+        && data.membershipId == membershipId
+        && data.customerId is int && data.customerId >= 0
+        && isValidString(data.customerName, 1, 120)
+        && isPaidMembershipPlan(data.membershipPlan)
+        && data.membershipPrice is int
+        && data.discountPercentage is int
+        && isValidMembershipPlanConfig(data)
+        && isValidDayString(data.joiningDate)
+        && isValidDayString(data.expiryDate)
+        && data.expiryDate > data.joiningDate
+        && isValidString(data.createdAt, 1, 40)
+        && isValidString(data.updatedAt, 1, 40)
+        && (!('cardGeneratedAt' in data)
+            || data.cardGeneratedAt == null
+            || isValidString(data.cardGeneratedAt, 1, 40))
+        && isValidString(data.templateVersion, 1, 20);
+    }
+
+    function isValidMembershipCounter(data, plan) {
+      return isPaidMembershipPlan(plan)
+        && data.keys().hasAll(['plan', 'lastSequence'])
+        && data.keys().hasOnly(['plan', 'lastSequence', 'updatedAt'])
+        && data.plan == plan
+        && data.lastSequence is int && data.lastSequence >= 1
+        && isOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // -----------------------------------------------------------
+    // Collection Rules
+    // -----------------------------------------------------------
+
+    // Staff allowlist (prevents self-privilege escalation).
+    // Self-read is listed first so it short-circuits with 0 extra reads.
+    match /staff/{uid} {
+      allow read: if (isSignedIn() && request.auth.uid == uid) || isOwner();
+      allow create: if isOwner() && isValidStaff(request.resource.data);
+      allow update: if isOwner()
+        && isValidStaff(request.resource.data)
+        && isImmutableIfPresent('createdAt');
+      allow delete: if isOwner();
+    }
+
+    // Salon customers (PII — staff only).
+    match /customers/{customerId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidCustomer(request.resource.data);
+      allow update: if isStaff() && isValidCustomer(request.resource.data);
+      allow delete: if isStaff();
+    }
+
+    // Salon appointments (staff only).
+    match /appointments/{appointmentId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidAppointment(request.resource.data);
+      allow update: if isStaff() && isValidAppointment(request.resource.data);
+      allow delete: if isStaff();
+    }
+
+    // Salon bills / invoice history (staff can read/create/update; only owner can delete).
+    match /bills/{billId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidBill(request.resource.data);
+      allow update: if isStaff()
+        && isValidBill(request.resource.data)
+        && request.resource.data.number == resource.data.number
+        && isImmutableIfPresent('createdAt');
+      allow delete: if isOwner();
+    }
+
+    // Public website booking enquiries (write-only for public; read/manage for staff only).
+    match /bookingEnquiries/{enquiryId} {
+      allow create: if isValidBookingEnquiryFields(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow read: if isStaff();
+      allow update: if isStaff()
+        && isValidBookingEnquiryFields(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isStaff();
+    }
+
+    // Digital membership cards & records (staff read/create/update; only owner can delete).
+    match /memberships/{membershipId} {
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && isValidMembership(request.resource.data, membershipId);
+      allow update: if isStaff()
+        && isValidMembership(request.resource.data, membershipId)
+        && request.resource.data.membershipId == resource.data.membershipId
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.membershipPlan == resource.data.membershipPlan
+        && request.resource.data.membershipPrice == resource.data.membershipPrice
+        && request.resource.data.discountPercentage == resource.data.discountPercentage
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner();
+    }
+
+    // Sequential membership ID counters (transactionally incremented by staff; never deleted or decremented).
+    match /membershipCounters/{plan} {
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && isValidMembershipCounter(request.resource.data, plan);
+      allow update: if isStaff()
+        && isValidMembershipCounter(request.resource.data, plan)
+        && request.resource.data.lastSequence == resource.data.lastSequence + 1;
+      allow delete: if false;
+    }
+
+    // Default deny fallback for all other paths.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
