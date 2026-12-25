@@ -64,6 +64,7 @@ export function BookingModal() {
   const [previewMessage, setPreviewMessage] = useState<string | null>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const pickedSummaryRef = useRef<HTMLElement>(null);
+  const lastSubmittedKeyRef = useRef<string>('');
 
   useEffect(() => {
     if (activeModal?.kind !== 'booking') return;
@@ -74,6 +75,7 @@ export function BookingModal() {
     setPickerOpen(initSelected.length === 0);
     setError('');
     setPreviewMessage(null);
+    lastSubmittedKeyRef.current = '';
 
     const initialOpen: Record<string, boolean> = {};
     for (const group of ALL_PICKER_GROUPS) {
@@ -100,6 +102,10 @@ export function BookingModal() {
 
   const toggleItem = (name: string) => {
     setError('');
+    if (!selected.includes(name) && selected.length >= 30) {
+      setError('Choose up to 30 services per enquiry.');
+      return;
+    }
     setSelected((prev) => {
       const next = prev.includes(name) ? prev.filter((item) => item !== name) : [...prev, name];
       replaceChosenFromBooking(next);
@@ -152,16 +158,23 @@ export function BookingModal() {
     setPreviewMessage(msg);
     trackEvent('booking_enquiry_preview', { item_count: selected.length });
     if (isFirebaseConfigured) {
-      void submitPublicBookingEnquiry({
-        name: values.guest,
-        phone: values.phone,
-        services: selected,
+      const payload = {
+        name: values.guest.trim(),
+        phone: values.phone.trim(),
+        services: selected.slice(0, 30),
         date: needsSchedule ? values.day : '',
         time: needsSchedule ? values.time : '',
-        notes: values.note,
-      }).catch(() => {
-        // Non-blocking: customer can still complete booking on WhatsApp
-      });
+        notes: values.note.trim(),
+      };
+      const payloadKey = JSON.stringify(payload);
+      if (payloadKey !== lastSubmittedKeyRef.current) {
+        lastSubmittedKeyRef.current = payloadKey;
+        void submitPublicBookingEnquiry(payload).catch((err: unknown) => {
+          // Allow retry if the write failed; keep WhatsApp flow non-blocking
+          lastSubmittedKeyRef.current = '';
+          console.warn('Could not save booking enquiry to Firestore:', err);
+        });
+      }
     }
   };
 

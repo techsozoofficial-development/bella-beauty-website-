@@ -1,6 +1,7 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   limit,
@@ -15,6 +16,7 @@ import type {
   Appointment,
   AppointmentStatus,
   Bill,
+  BookingEnquiryItem,
   Customer,
 } from '../components/desk/types';
 import type { MembershipRecord } from '../config/membership';
@@ -64,6 +66,7 @@ export interface DeskSnapshotHandlers {
   onAppointments: (appointments: Appointment[]) => void;
   onBills: (bills: Bill[]) => void;
   onMemberships?: (memberships: MembershipRecord[]) => void;
+  onEnquiries?: (enquiries: BookingEnquiryItem[]) => void;
   onError: (message: string) => void;
 }
 
@@ -146,11 +149,42 @@ export function subscribeDeskData(handlers: DeskSnapshotHandlers): Unsubscribe {
       )
     : () => {};
 
+  const unsubEnquiries = handlers.onEnquiries
+    ? onSnapshot(
+        query(collection(db, 'bookingEnquiries'), limit(200)),
+        (snap) => {
+          const list: BookingEnquiryItem[] = snap.docs
+            .map((d) => {
+              const data = d.data();
+              const created = data.createdAt;
+              const createdAtMs =
+                created && typeof created.toMillis === 'function' ? created.toMillis() : 0;
+              return {
+                id: d.id,
+                name: String(data.name ?? ''),
+                phone: String(data.phone ?? ''),
+                services: Array.isArray(data.services)
+                  ? data.services.map((s: unknown) => String(s))
+                  : [],
+                date: typeof data.date === 'string' && data.date ? data.date : undefined,
+                time: typeof data.time === 'string' && data.time ? data.time : undefined,
+                notes: typeof data.notes === 'string' && data.notes ? data.notes : undefined,
+                createdAtMs,
+              };
+            })
+            .sort((a, b) => b.createdAtMs - a.createdAtMs);
+          handlers.onEnquiries?.(list);
+        },
+        (err) => handlers.onError(`Unable to sync enquiries: ${err.message}`),
+      )
+    : () => {};
+
   return () => {
     unsubCustomers();
     unsubAppointments();
     unsubBills();
     unsubMemberships();
+    unsubEnquiries();
   };
 }
 
@@ -253,4 +287,9 @@ export async function submitPublicBookingEnquiry(
     notes: (enquiry.notes ?? '').trim().slice(0, 600),
     createdAt: serverTimestamp(),
   });
+}
+
+export async function deleteBookingEnquiryDoc(id: string): Promise<void> {
+  if (!db) return;
+  await deleteDoc(doc(db, 'bookingEnquiries', id));
 }

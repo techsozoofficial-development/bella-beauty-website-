@@ -9,10 +9,22 @@ export type PaymentMethod = 'Cash' | 'UPI' | 'Card';
 export type DeskView =
   | 'Overview'
   | 'Appointments'
+  | 'Enquiries'
   | 'Customers'
   | 'Profile'
   | 'Bills'
   | 'New bill';
+
+export interface BookingEnquiryItem {
+  id: string;
+  name: string;
+  phone: string;
+  services: string[];
+  date?: string;
+  time?: string;
+  notes?: string;
+  createdAtMs: number;
+}
 
 export interface Customer {
   name: string;

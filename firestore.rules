@@ -202,7 +202,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'service', 'day', 'time', 'status'])
         && data.keys().hasOnly(['id', 'service', 'day', 'time', 'status', 'billed', 'updatedAt'])
         && data.id is int && data.id >= 0
-        && isValidString(data.service, 1, 120)
+        && isValidString(data['service'], 1, 120)
         && isValidDayString(data.day)
         && isValidString(data.time, 1, 12)
         && data.status in ['Requested', 'Confirmed', 'Completed', 'Cancelled']
@@ -255,11 +255,14 @@ service cloud.firestore {
         && data.keys().hasOnly(['name', 'phone', 'services', 'date', 'time', 'notes', 'createdAt'])
         && isValidString(data.name, 1, 120)
         && isValidString(data.phone, 7, 20)
+        && data.phone.matches('^[0-9+\\-\\s]{7,20}$')
         && data.services is list
         && data.services.size() >= 1 && data.services.size() <= 30
         && isValidString(data.services[0], 1, 120)
-        && isOptionalString(data, 'date', 0, 20)
-        && isOptionalString(data, 'time', 0, 20)
+        && (!('date' in data) || data.date == '' || isValidDayString(data.date))
+        && (!('time' in data)
+            || data.time == ''
+            || (data.time is string && data.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
         && isOptionalString(data, 'notes', 0, 600)
         && data.createdAt is timestamp;
     }

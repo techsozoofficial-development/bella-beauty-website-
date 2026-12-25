@@ -1,6 +1,7 @@
 {
   "hosting": {
     "public": "dist",
+    "site": "bella-beauty-salon-srirangam",
     "ignore": [
       "firebase.json",
       "**/.*",

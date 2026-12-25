@@ -6,6 +6,7 @@ import { DeskBills } from '../components/desk/DeskBills';
 import { DeskCustomerModal } from '../components/desk/DeskCustomerModal';
 import { DeskCustomerProfile } from '../components/desk/DeskCustomerProfile';
 import { DeskCustomers } from '../components/desk/DeskCustomers';
+import { DeskEnquiries } from '../components/desk/DeskEnquiries';
 import { DeskLogin } from '../components/desk/DeskLogin';
 import { DeskNewBill } from '../components/desk/DeskNewBill';
 import { DeskOverview } from '../components/desk/DeskOverview';
@@ -17,6 +18,7 @@ import type {
   Appointment,
   AppointmentStatus,
   Bill,
+  BookingEnquiryItem,
   Customer,
   DeskView,
 } from '../components/desk/types';
@@ -28,6 +30,7 @@ import { getTodayIST } from '../utils/format';
 import { trackEvent } from '../lib/analytics';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
 import {
+  deleteBookingEnquiryDoc,
   fetchStaffProfile,
   markAppointmentBilledDoc,
   markCustomerReviewSentDoc,
@@ -73,6 +76,7 @@ export function LoginDeskPage() {
   const [visits, setVisits] = useState<Appointment[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
   const [memberships, setMemberships] = useState<MembershipRecord[]>([]);
+  const [enquiries, setEnquiries] = useState<BookingEnquiryItem[]>([]);
   const [modal, setModal] = useState<DeskModalState>(null);
 
   useEffect(() => {
@@ -107,6 +111,7 @@ export function LoginDeskPage() {
         setVisits([]);
         setBills([]);
         setMemberships([]);
+        setEnquiries([]);
         setMode('live');
       } catch {
         setAuthError(
@@ -127,6 +132,7 @@ export function LoginDeskPage() {
       onAppointments: setVisits,
       onBills: setBills,
       onMemberships: setMemberships,
+      onEnquiries: setEnquiries,
       onError: setSyncError,
     });
   }, [mode]);
@@ -281,6 +287,15 @@ export function LoginDeskPage() {
     }
   };
 
+  const handleDeleteEnquiry = async (id: string) => {
+    try {
+      await deleteBookingEnquiryDoc(id);
+      setEnquiries((prev) => prev.filter((item) => item.id !== id));
+    } catch (err) {
+      setSyncError(`Failed to delete enquiry: ${(err as Error).message}`);
+    }
+  };
+
   const handleSignOut = async () => {
     if (isLive && auth) {
       try {
@@ -293,6 +308,7 @@ export function LoginDeskPage() {
     setVisits([]);
     setBills([]);
     setMemberships([]);
+    setEnquiries([]);
     setStaff(null);
     setView('Overview');
     setModal(null);
@@ -322,6 +338,7 @@ export function LoginDeskPage() {
           currentView={view}
           counts={{
             appointments: visits.filter((v) => v.status !== 'Cancelled').length,
+            enquiries: enquiries.length,
             customers: people.length,
             bills: bills.length,
           }}
@@ -384,6 +401,10 @@ export function LoginDeskPage() {
                 onBillVisit={(idx) => openNewBill(visits[idx].id, idx)}
                 onViewReceipt={(idx) => setModal({ kind: 'receipt', billIndex: idx })}
               />
+            )}
+
+            {view === 'Enquiries' && (
+              <DeskEnquiries enquiries={enquiries} onDelete={handleDeleteEnquiry} />
             )}
 
             {view === 'Customers' && (
